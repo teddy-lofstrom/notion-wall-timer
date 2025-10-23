@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+<title>Väggtimer – Notion‑vänlig</title>
+<style>
+  /* ==========================
+     Notion‑vänlig grundtema
+     ========================== */
+  :root{
+    /* Typografi – matcha Notion/Inter/system */
+    --font: -apple-system,BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+
+    /* Färger (växlar via [data-theme]) */
+    --bg: #FFF;        /* Light background (krav) */
+    --fg: #111;        /* Light text */
+    --subtle: #575757; /* Sekundär text */
+    --bar-bg: #e9e9e9; /* Spår */
+    --bar-fill: #111;  /* Fyll */
+    --outline: rgba(0,0,0,.08);
+
+    /* Danger-state (sista 10 min) */
+    --danger-bg: #A5402D;
+    --danger-fg: #fff;
+
+    /* Runda hörn, spacing, skuggor – Notion‑likt */
+    --r-lg: 16px; 
+    --r-xl: 20px;
+    --pad: 16px;
+    --shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.06);
+
+    /* Fluid typstorlekar – skalar snyggt i Notion‑embed */
+    --fs-title: clamp(20px, 2.2vw, 28px);
+    --fs-subtitle: clamp(14px, 1.4vw, 18px);
+    --fs-time: clamp(48px, 10vw, 140px);
+    --fs-tick: clamp(11px, 1.2vw, 14px);
+    --bar-h: clamp(18px, 4.2vw, 28px);
+  }
+
+  /* Dark Mode palett (krav #191919) */
+  [data-theme="dark"]{
+    --bg: #191919;     /* Dark background (krav) */
+    --fg: #f2f2f2;     /* Primär text */
+    --subtle: #c9c9c9; /* Sekundär text */
+    --bar-bg: #2a2a2a; /* Spår */
+    --bar-fill: #ffffff; /* Fyll */
+    --outline: rgba(255,255,255,.08);
+  }
+
+  html, body{
+    height:100%; margin:0; padding:0; background:var(--bg); color:var(--fg);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Rotcontainer – responsiv, fyller Notion‑iframe */
+  .app{
+    box-sizing: border-box;
+    min-height: 100dvh; /* fyll höjd i embed */
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+    gap: 10px;
+    padding: min(24px, 4vw);
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  .title{ text-align:center; font-weight:800; letter-spacing:.2px; font-size:var(--fs-title); }
+  .subtitle{ text-align:center; font-weight:600; opacity:.9; color:var(--subtle); font-size:var(--fs-subtitle); }
+  .time{ display:grid; place-items:center; text-align:center; font-weight:900; line-height:1; letter-spacing:.3px; font-size:var(--fs-time); white-space:nowrap; }
+
+  /* Progressbar + ticks – flytande bredd */
+  .track{ position:relative; margin-inline:auto; width:min(92vw, 980px); }
+  .bar{ position:relative; height:var(--bar-h); background:var(--bar-bg); border-radius:var(--r-xl); overflow:hidden; box-shadow: inset 0 0 0 1px var(--outline), var(--shadow); }
+  .fill{ position:absolute; inset:0 auto 0 0; width:0%; background:var(--bar-fill); border-radius:inherit; transform:translateZ(0); }
+
+  .ticks{ position:relative; height: calc(var(--fs-tick) * 3.6); margin-top: 8px; }
+  .tick{ position:absolute; top:0; transform:translateX(-50%); text-align:center; }
+  .tick i{ display:block; width:3px; height:calc(var(--fs-tick) * 1.6); background:currentColor; opacity:.9; margin:0 auto 6px; border-radius:2px; }
+  .tick span{ font-size:var(--fs-tick); opacity:.95; font-weight:700; color:var(--subtle); }
+  .tick.end i{ width:4px; height:calc(var(--fs-tick) * 1.9); opacity:1; }
+  .tick.end span{ font-weight:900; color:var(--fg); }
+
+  /* Inställningspanel – enkel, Notion‑stil */
+  .settings{
+    position:fixed; inset:0; background:color-mix(in oklab, var(--bg) 86%, transparent);
+    backdrop-filter: blur(6px);
+    border:none; padding:24px; display:none; overflow:auto; z-index:50; 
+  }
+  .panel{ max-width:900px; margin:0 auto; background:var(--bg); border:1px solid var(--outline); border-radius:18px; padding:18px; box-shadow:var(--shadow); }
+  .settings h2{margin:.2em 0 .6em; font-size:clamp(18px,1.8vw,22px)}
+  .row{display:grid; grid-template-columns:1.2fr 1fr 1fr auto; gap:10px; align-items:center; margin:.5em 0;}
+  .row input{ padding:.75em .9em; border-radius:12px; border:1px solid var(--outline); background:color-mix(in oklab, var(--bg) 92%, #000 0%); color:var(--fg); font-size:14px; }
+  .actions{display:flex; gap:10px; margin-top:10px; flex-wrap:wrap;}
+  .btn{ padding:.8em 1.0em; min-height:42px; border-radius:12px; border:1px solid var(--outline); background:color-mix(in oklab, var(--bg) 92%, #000 0%); color:var(--fg); font-weight:700; cursor:pointer; font-size:14px; }
+  .note{opacity:.75; font-size:.9rem; margin-top:.6rem; color:var(--subtle)}
+
+  /* Danger bakgrund – tonad, diskret i Notion */
+  body.danger .time{ color:var(--danger-fg); }
+  body.danger .app{ background: color-mix(in oklab, var(--danger-bg) 14%, transparent); transition: background .3s ease; }
+
+  /* Liten tandhjulsknapp */
+  .fab{
+    position:fixed; right:12px; top:12px; width:44px; height:44px; z-index:60;
+    border-radius:12px; display:grid; place-items:center;
+    background:color-mix(in oklab, var(--bg) 92%, #000 0%); color:var(--fg); border:1px solid var(--outline); font-size:18px; user-select:none; cursor:pointer; touch-action:manipulation;
+    box-shadow: var(--shadow);
+  }
+
+  /* Liten OS‑sync switch överst i panelen */
+  .tog{
+    display:flex; align-items:center; gap:10px; margin:4px 0 12px 0; color:var(--subtle);
+  }
+  .tog input{ width:18px; height:18px; }
+</style>
+</head>
+<body>
+  <div class="app" id="app">
+    <div class="title" id="title">Tid kvar</div>
+    <div class="subtitle" id="subtitle">–</div>
+    <div class="time" id="time">--</div>
+
+    <div class="track" id="track">
+      <div class="bar" id="bar"><div class="fill" id="fill"></div></div>
+      <div class="ticks" id="ticks"></div>
+    </div>
+  </div>
+
+  <div class="fab" id="openSettings" aria-label="Inställningar" title="Inställningar">⚙︎</div>
+
+  <div class="settings" id="settings" aria-modal="true" role="dialog">
+    <div class="panel">
+      <h2>Perioder</h2>
+      <p>Lägg till tidsperioder för dygnet. Timern väljer automatiskt den period som matchar klockslaget och räknar ner till periodens slut.</p>
+      <div class="tog"><label><input type="checkbox" id="osSync"> Följ datorns mörkt/ljust läge (om den ändras av macOS)</label></div>
+      <div id="rows"></div>
+      <div class="actions">
+        <button class="btn" id="add">+ Lägg till period</button>
+        <button class="btn" id="save">Spara</button>
+        <button class="btn" id="reset">Återställ standard</button>
+        <button class="btn" id="close">Stäng</button>
+      </div>
+      <p class="note" id="storageNote"></p>
+      <p class="note">Tema ändras automatiskt kring soluppgång/solnedgång för Västerås (59.61°N, 16.55°E). Om din Mac byter läge av sig själv följer den även OS om reglaget är på.</p>
+    </div>
+  </div>
+
+<script>
+/* ==========================
+   Hjälpfunktioner
+   ========================== */
+const $ = s => document.querySelector(s);
+const title=$('#title'), subtitle=$('#subtitle'), timeEl=$('#time'), fill=$('#fill'), ticks=$('#ticks');
+const settings=$('#settings'), storageNote=$('#storageNote');
+const osSyncEl = $('#osSync');
+
+/* Västerås koordinater (kan bytas om du vill) */
+const LAT = 59.6099, LON = 16.5448; // Västerås
+
+/* Standardperioder */
+const DEFAULT_PERIODS = [
+  { name:"Morgon",      start:"06:30", end:"08:00" },
+  { name:"Förmiddag",   start:"08:00", end:"12:00" },
+  { name:"Lunch",       start:"12:00", end:"13:00" },
+  { name:"Eftermiddag", start:"13:00", end:"17:00" },
+  { name:"Kväll",       start:"17:00", end:"22:15" },
+  { name:"Kvällsrutin", start:"22:15", end:"22:30" },
+  { name:"Natt",        start:"22:30", end:"06:30" }
+];
+
+/* Lagring */
+let MEMORY_PERIODS = null;
+const HAS_STORAGE = (()=>{ try{ localStorage.setItem('_x','1'); localStorage.removeItem('_x'); return true;}catch(e){return false;} })();
+const getRaw = k => HAS_STORAGE ? localStorage.getItem(k) : null;
+const setRaw = (k,v)=>{ try{ if(!HAS_STORAGE) return false; localStorage.setItem(k,v); return true;}catch(e){return false;} };
+
+function sanitizeArray(arr){
+  return arr.map(p=>({ name: String(p.name||'Period'), start: norm(p.start), end: norm(p.end) }));
+}
+function getPeriods(){
+  if (MEMORY_PERIODS) return MEMORY_PERIODS.slice();
+  const raw = getRaw('walltimer.periods');
+  if (raw){ try{ const a=JSON.parse(raw); if(Array.isArray(a)&&a.length){ MEMORY_PERIODS=sanitizeArray(a); return MEMORY_PERIODS.slice(); } }catch(e){} }
+  MEMORY_PERIODS = sanitizeArray(DEFAULT_PERIODS); return MEMORY_PERIODS.slice();
+}
+function setPeriods(p){
+  MEMORY_PERIODS = sanitizeArray(p);
+  const ok = setRaw('walltimer.periods', JSON.stringify(MEMORY_PERIODS));
+  storageNote.textContent = ok ? "Sparat lokalt." : "Obs: Lagring låst – använder minneslagring.";
+}
+
+/* Tid & format */
+function norm(v){ if(v==null) return "00:00"; v=String(v).trim().replace(/[.,;\-\s]+/g,':'); const m=v.match(/^(\d{1,2})(?::?(\d{1,2}))?/); let h=m&&m[1]!=null?parseInt(m[1],10):0; let mi=m&&m[2]!=null?parseInt(m[2],10):0; if(isNaN(h))h=0; if(isNaN(mi))mi=0; h=Math.max(0,Math.min(23,h)); mi=Math.max(0,Math.min(59,mi)); return (h<10?'0':'')+h+':'+(mi<10?'0':'')+mi; }
+const t2m = t=>{ const [h,m]=norm(t).split(':').map(Number); return (h%24)*60 + (m||0); };
+const pad2 = x=> (x<10?'0':'')+x;
+function fmt(ms){ let s=Math.max(0, Math.floor(ms/1000)), h=Math.floor(s/3600); s-=h*3600; let m=Math.floor(s/60); s-=m*60; return h+'h '+m+'m '+pad2(s)+'s'; }
+
+/* Periodlogik */
+function expand(ps){
+  const out=[]; for(const p of ps){ const a=t2m(p.start), b=t2m(p.end); if(b>=a) out.push({name:p.name,a,b}); else { out.push({name:p.name,a,b:1440}); out.push({name:p.name,a:0,b}); } }
+  out.sort((x,y)=>x.a-y.a); return out;
+}
+function pick(ps){
+  const n = new Date(); const now = n.getHours()*60+n.getMinutes()+n.getSeconds()/60;
+  const list = expand(ps); let idx=-1, cur=null; for(let i=0;i<list.length;i++){ const p=list[i]; if(now>=p.a && now<p.b){ idx=i; cur=p; break; } }
+  if(idx===-1){ let nxtIdx=list.findIndex(p=>p.a>now); if(nxtIdx===-1) nxtIdx=0; return { idx:-1, list, cur:{ name:"Paus", a:now, b:list[nxtIdx].a }, nxt:list[nxtIdx] }; }
+  let nxt=null; for(let k=1;k<=list.length;k++){ const cand=list[(idx+k)%list.length]; if(cand.name!==list[idx].name){ nxt=cand; break; } }
+  if(!nxt) nxt=list[(idx+1)%list.length]; return { idx, list, cur:list[idx], nxt };
+}
+function mergedSpan(list, idx){
+  const cur=list[idx]; let start=cur.a, end=cur.b;
+  if(cur.b===1440){ const next=list[(idx+1)%list.length]; if(next && next.name===cur.name && next.a===0){ end = 1440 + next.b; } }
+  if(cur.a===0){ const prev=list[(idx-1+list.length)%list.length]; if(prev && prev.name===cur.name && prev.b===1440){ start=prev.a; end=1440 + cur.b; } }
+  return {start,end};
+}
+function wrapDiff(nowMin, start, end){ let n=nowMin; if(end>1440 && n<start) n+=1440; const total=(end-start)*60*1000; const passed=(n-start)*60*1000; const remain=Math.max(0,total-passed); return {total,passed,remain}; }
+
+/* Ticks */
+const chooseTickStep = totalMin => totalMin<=120?30: totalMin<=480?60:120;
+const fmtTick = mins => (mins%60===0? (mins/60)+'h' : (mins%60)+'m');
+function drawTicks(totalMin){
+  ticks.innerHTML=''; const step=chooseTickStep(totalMin);
+  for(let at=0; at<totalMin; at+=step){ const left=(at/totalMin)*100; const d=document.createElement('div'); d.className='tick'; d.style.left=left+'%'; d.innerHTML='<i></i><span>'+fmtTick(at)+'</span>'; ticks.appendChild(d); }
+  const end=document.createElement('div'); end.className='tick end'; end.style.left='100%'; end.innerHTML='<i></i><span>slut</span>'; ticks.appendChild(end);
+}
+
+/* ============ Tema ===========
+   1) Solbaserad växling för Västerås
+   2) (valfritt) Följ OS via prefers-color-scheme
+   ============================= */
+const THEME_KEY = 'walltimer.theme.osSync';
+function setTheme(mode){ document.documentElement.setAttribute('data-theme', mode==='dark'?'dark':'light'); }
+function getOsPref(){ return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark':'light'; }
+
+// NOAA soluppgång/solnedgång – approx
+function toRadians(d){return d*Math.PI/180;} function toDegrees(r){return r*180/Math.PI;}
+function dayOfYear(d){ const n=new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const start=new Date(Date.UTC(d.getFullYear(),0,0)); return Math.floor((n-start)/86400000); }
+function solarTimes(date, lat, lon){
+  // Källa: förenklad NOAA‑metod (utan refraktion/UTC‑offset‑finlir). Räcker bra för tema.
+  const n = dayOfYear(date);
+  const lngHour = lon / 15;
+  function calc(isSunrise){
+    const t = n + ((isSunrise ? 6 : 18) - lngHour) / 24;
+    const M = (0.9856 * t) - 3.289;
+    let L = M + (1.916 * Math.sin(toRadians(M))) + (0.020 * Math.sin(toRadians(2*M))) + 282.634; L = (L+360)%360;
+    let RA = toDegrees(Math.atan(0.91764 * Math.tan(toRadians(L)))); RA=(RA+360)%360;
+    const Lquadrant = Math.floor(L/90)*90; const RAquadrant = Math.floor(RA/90)*90; RA = RA + (Lquadrant - RAquadrant); RA /= 15;
+    const sinDec = 0.39782 * Math.sin(toRadians(L)); const cosDec = Math.cos(Math.asin(sinDec));
+    const cosH = (Math.cos(toRadians(90.833)) - (sinDec * Math.sin(toRadians(lat)))) / (cosDec * Math.cos(toRadians(lat)));
+    if (cosH>1 || cosH<-1) return null; // polarnatt/midnattssol – ovanligt här
+    const H = isSunrise ? (360 - toDegrees(Math.acos(cosH))) : toDegrees(Math.acos(cosH));
+    const Hhours = H/15;
+    const T = Hhours + RA - (0.06571 * t) - 6.622;
+    let UT = (T - lngHour) % 24; if(UT<0) UT+=24;
+    // Skapa Date i lokal tid
+    const hours = Math.floor(UT); const mins = Math.round((UT-hours)*60);
+    const res = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hours, mins, 0);
+    return res;
+  }
+  return { sunrise: calc(true), sunset: calc(false) };
+}
+
+let themeTimer = null;
+function scheduleThemeBySun(){
+  if(themeTimer) { clearTimeout(themeTimer); themeTimer=null; }
+  const now=new Date(); const {sunrise, sunset} = solarTimes(now, LAT, LON);
+  // Bestäm aktuellt läge: dark om mellan solnedgång och nästa soluppgång
+  let nextSwitch = null; let mode = 'light';
+  if (sunrise && sunset){
+    if (now >= sunset){ mode='dark'; const tomorrow=new Date(now); tomorrow.setDate(now.getDate()+1); const tRise=solarTimes(tomorrow, LAT, LON).sunrise; nextSwitch=tRise; }
+    else if (now < sunrise){ mode='dark'; nextSwitch=sunrise; }
+    else { mode='light'; nextSwitch=sunset; }
+  } else {
+    // Fallback – följ OS om solvärden saknas
+    mode = getOsPref(); nextSwitch = new Date(now.getTime()+3600*1000);
+  }
+  setTheme(mode);
+  const wait = Math.max(1000, (nextSwitch - now));
+  themeTimer = setTimeout(scheduleThemeBySun, wait);
+}
+
+/* OS‑sync (prefers-color-scheme) */
+function applyTheme(){
+  const followOS = getRaw(THEME_KEY) === '1';
+  osSyncEl.checked = followOS;
+  if (followOS){ setTheme(getOsPref()); } else { scheduleThemeBySun(); }
+}
+if (window.matchMedia){
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  mq.addEventListener?.('change', e=>{ if(getRaw(THEME_KEY)==='1'){ setTheme(e.matches?'dark':'light'); } });
+}
+
+/* UI: inställningar */
+function openSettings(v){ settings.style.display = (v===false)? 'none':'block'; storageNote.textContent = HAS_STORAGE ? "" : "Obs: Lagring låst – använder minneslagring."; }
+function rowTpl(p,i){ return `<div class="row" data-i="${i}">\n  <input type="text" value="${p.name.replace(/"/g,'&quot;')}" aria-label="Namn" placeholder="Namn (t.ex. Läggdags)" />\n  <input type="time" value="${norm(p.start)}" aria-label="Start" />\n  <input type="time" value="${norm(p.end)}" aria-label="Slut" />\n  <button class="btn" data-del="${i}">Ta bort</button>\n</div>`; }
+function renderRows(){ const rows=$('#rows'); const ps=getPeriods(); rows.innerHTML = ps.map(rowTpl).join(''); }
+function saveRows(){ if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const arr=[...document.querySelectorAll('.row')].map(r=>{ const ins=[...r.querySelectorAll('input')]; return { name: ins[0].value||'Period', start: norm(ins[1].value), end: norm(ins[2].value) }; });
+  setPeriods(arr); renderRows(); openSettings(false);
+}
+
+$('#openSettings').addEventListener('click', ()=>{ renderRows(); openSettings(true); });
+$('#close').addEventListener('click', ()=> openSettings(false));
+$('#save').addEventListener('click', saveRows);
+$('#add').addEventListener('click', ()=>{ const ps=getPeriods(); ps.push({name:"Ny period", start:"12:00", end:"13:00"}); setPeriods(ps); renderRows(); });
+$('#reset').addEventListener('click', ()=>{ if(confirm('Återställ perioderna till standard? Dina egna ändringar ersätts.')){ setPeriods(DEFAULT_PERIODS); renderRows(); openSettings(false);} });
+settings.addEventListener('click', e=>{ const el=e.target; const idx=el?.getAttribute?.('data-del'); if(idx==null) return; const ps=getPeriods(); ps.splice(+idx,1); setPeriods(ps); renderRows(); });
+
+/* OS‑sync toggle */
+osSyncEl.addEventListener('change', ()=>{ setRaw(THEME_KEY, osSyncEl.checked?'1':'0'); applyTheme(); });
+
+/* ===== Huvudloop (RAF) ===== */
+function loop(){
+  const ps=getPeriods(); const pickRes=pick(ps); const cur=pickRes.cur, nxt=pickRes.nxt; const n=new Date(); const nMin=n.getHours()*60+n.getMinutes()+n.getSeconds()/60;
+  let spanStart=cur.a, spanEnd=cur.b;
+  if (pickRes.idx !== -1){ const span=mergedSpan(pickRes.list, pickRes.idx); spanStart=span.start; spanEnd=span.end; }
+  const {total, passed, remain} = wrapDiff(nMin, spanStart, spanEnd);
+
+  const curEndMin = ((spanEnd % 1440) + 1440)%1440; const curEndH=pad2(Math.floor(curEndMin/60)), curEndM=pad2(curEndMin%60);
+  const nxtStartH=pad2(Math.floor(nxt.a/60)), nxtStartM=pad2(nxt.a%60);
+  title.textContent = `Tid kvar av ${cur.name} (slutar kl ${curEndH}:${curEndM})`;
+  subtitle.textContent = `Nästa: ${nxt.name} → ${nxtStartH}:${nxtStartM}`;
+  timeEl.textContent = fmt(remain);
+
+  const pct = total>0 ? Math.min(100, Math.max(0, (passed/total)*100)) : 100;
+  fill.style.width = pct + '%';
+
+  const durationMin = (spanEnd - spanStart);
+  if (!loop._lastDur || loop._lastDur!==durationMin){ drawTicks(durationMin); loop._lastDur=durationMin; }
+
+  if (remain <= 10*60*1000) document.body.classList.add('danger'); else document.body.classList.remove('danger');
+
+  requestAnimationFrame(loop);
+}
+
+/* Start */
+(function init(){
+  // Init tema
+  if (getRaw(THEME_KEY) == null) setRaw(THEME_KEY, '0'); // default: solbaserat
+  applyTheme();
+  // Kör loop
+  loop();
+})();
+</script>
+</body>
+</html>
